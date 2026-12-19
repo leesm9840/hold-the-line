@@ -40,3 +40,25 @@ def test_tool_round_trip(monkeypatch):
     assert any(m["role"] == "assistant" and m.get("tool_calls") for m in second)
     assert any(m["role"] == "tool" and m["tool_call_id"] == "c1" for m in second)
     assert sent[0]["tools"][0]["type"] == "function"
+
+
+def test_rate_limit_falls_back_to_second_model(monkeypatch):
+    import httpx
+    from app import agent
+    monkeypatch.setenv("LLM_API_KEY", "x")
+    seen = []
+
+    class R:
+        def __init__(self, code, msg=None):
+            self.status_code, self._msg, self.text = code, msg, "try again in 0s"
+        def json(self):
+            return {"choices": [{"message": self._msg}]}
+
+    def fake_post(url, json, timeout, headers):
+        seen.append(json["model"])
+        return R(429) if len(seen) == 1 else R(200, {"content": "hi"})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    out = agent.openai_compat_llm("big")("sys", [{"role": "user", "content": "hello"}], [])
+    assert seen == ["big", "openai/gpt-oss-20b"]
+    assert "hi" in str(out)

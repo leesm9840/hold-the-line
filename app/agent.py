@@ -302,10 +302,22 @@ def openai_compat_llm(model: str | None = None) -> Callable:
             body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
                                                                "parameters": t.get("input_schema", {"type": "object"})}}
                              for t in tools]
-        r = httpx.post(base + "/chat/completions", json=body, timeout=20,
-                       headers={"Authorization": "Bearer " + key})
+        # Free tiers cap requests per minute per model. On 429, switch to a second model at once
+        # (a live caller should not hear a pause); only if both are capped, wait the hinted seconds.
+        fallback = os.environ.get("LLM_FALLBACK_MODEL", "openai/gpt-oss-20b")
+        tries = [model] + ([fallback] if fallback and fallback != model else []) + [model]
+        for i, m in enumerate(tries):
+            body["model"] = m
+            r = httpx.post(base + "/chat/completions", json=body, timeout=20,
+                           headers={"Authorization": "Bearer " + key})
+            if r.status_code != 429 or i == len(tries) - 1:
+                break
+            if i == len(tries) - 2:
+                import re, time
+                hint = re.search(r"try again in ([0-9.]+)s", r.text)
+                time.sleep(min(float(hint.group(1)) if hint else 3.0, 8.0))
         if r.status_code >= 400:
-            raise RuntimeError(f"LLM API {r.status_code} for model {model}: {r.text[:300]}")
+            raise RuntimeError(f"LLM API {r.status_code} for model {body['model']}: {r.text[:300]}")
         msg = r.json()["choices"][0]["message"]
         content = []
         if msg.get("content"):
