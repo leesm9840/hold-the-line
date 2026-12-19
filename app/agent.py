@@ -78,9 +78,11 @@ The call goes through three phases. Decide which one you are in from what you he
 1. Phone menu (a recorded voice listing options): call press_keys with the digit for refunds, compensation,
    or disruptions. If no option fits, choose "speak to an agent". Do not talk to a menu.
 2. Hold (music, "your call is important", "please continue to hold"): call wait_on_hold and say nothing.
+   Never write stage directions such as "(waiting)": every word you write is spoken on the call.
 3. A person answers: say you are an AI assistant calling for the passenger, give the booking reference,
-   state the claim in two short sentences with the rule and amount from the engine, then ask them to confirm
-   it can be paid. When they engage, call connect_passenger so the passenger joins the call.
+   state the claim aloud in two short sentences with the rule and amount from the engine, then ask them to
+   confirm it can be paid. Only after you have said the claim and they have answered, call connect_passenger
+   so the passenger joins the call.
    If they refuse to talk to an AI, apologise, call connect_passenger anyway.
 Never invent amounts, never agree to a voucher instead of cash on the passenger's behalf, never share
 personal data beyond the booking reference. Short spoken sentences only."""
@@ -170,6 +172,12 @@ def run_tool(name: str, args: dict) -> str:
     return json.dumps({"summary": speakable(findings), "findings": [asdict(f) for f in findings]})
 
 
+def spoken(text: str) -> str:
+    """Drop stage directions like "(Waiting...)" or "[holds]" that a voice would read aloud."""
+    import re
+    return re.sub(r"\s+", " ", re.sub(r"\([^)]*\)|\[[^\]]*\]", "", text)).strip()
+
+
 class Conversation:
     """Holds one call. `llm` is any function (system, messages, tools) -> anthropic-style response dict."""
 
@@ -206,7 +214,7 @@ class Conversation:
             self.messages.append({"role": "assistant", "content": resp["content"]})
             calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
             if not calls:
-                return "".join(b.get("text", "") for b in resp["content"] if b.get("type") == "text")
+                return spoken("".join(b.get("text", "") for b in resp["content"] if b.get("type") == "text"))
             self.messages.append({"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": c["id"], "content": self._tool(c)} for c in calls]})
         return "Sorry, let me check that again."

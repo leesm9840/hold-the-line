@@ -75,3 +75,9 @@ def test_every_scenario_is_winnable():
             if f.kind == "refund":
                 wins.append(check_claim(case, f.regime.replace("_", " "), asks_refund=True)["verdict"])
         assert "correct" in wins, case
+
+
+def test_stage_directions_are_not_spoken():
+    from app.agent import spoken
+    assert spoken("(Continuing to hold…)") == ""
+    assert spoken("Hello [smiles] there (pause).") == "Hello there ."
