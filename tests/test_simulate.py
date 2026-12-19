@@ -37,7 +37,7 @@ def fake_llm():
 
 
 def test_auto_run_reaches_handoff(monkeypatch, capsys):
-    monkeypatch.setattr(sim, "anthropic_llm", lambda model=None: fake_llm())
+    monkeypatch.setattr(sim, "default_llm", lambda model=None: fake_llm())
     monkeypatch.setattr("sys.argv", ["simulate", "--auto"])
     sim.main()
     out = capsys.readouterr().out

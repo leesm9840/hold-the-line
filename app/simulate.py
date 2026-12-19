@@ -6,14 +6,15 @@
 When the agent decides to call the airline, the airline leg is played out in text:
 the Gatebound phone menu, two hold messages, then Margo (the Refund Boss persona, given the same
 case file) talks to our agent until it connects the passenger or gives up.
-Needs ANTHROPIC_API_KEY in the environment (typed by the user, never stored).
+Needs LLM_API_KEY (free Groq key, uses the same model as the live demo) or ANTHROPIC_API_KEY
+in the environment (typed by the user, never stored).
 """
 from __future__ import annotations
 
 import argparse
 import json
 
-from app.agent import Conversation, anthropic_llm
+from app.agent import Conversation, default_llm
 
 MENU = "Thank you for calling Gatebound Airways. For new bookings, press 1. For refunds, compensation, or a disrupted flight, press 2. For baggage, press 3."
 HOLD = ["All of our agents are busy. Your call is important to us. Please continue to hold.",
@@ -69,7 +70,7 @@ def main():
     ap.add_argument("--auto", action="store_true")
     ap.add_argument("--model", default=None)
     a = ap.parse_args()
-    llm = anthropic_llm(a.model)
+    llm = default_llm(a.model)
     me = Conversation("advocate", llm)
     show("agent", "Hi, this is Hold the Line, an AI assistant for disrupted flights. What happened to your flight?")
     script = iter(AUTO) if a.auto else None
