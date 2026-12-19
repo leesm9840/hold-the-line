@@ -1,0 +1,17 @@
+# Render Blueprint: free web service from the Dockerfile.
+# Secrets (Twilio, ANTHROPIC_API_KEY, PUBLIC_HOST) are added in the Render dashboard, never in the repo.
+services:
+  - type: web
+    name: hold-the-line
+    runtime: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: MAX_CALLS_PER_HOUR
+        value: "6"
+      - key: MAX_TOKENS_PER_HOUR
+        value: "20"

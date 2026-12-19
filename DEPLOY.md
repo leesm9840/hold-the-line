@@ -3,11 +3,12 @@
 Nothing here costs money until step 2. Do steps in order.
 
 ## 1. Host (always-on, WebSocket support)
-Option A, free: Hugging Face Space (Docker SDK). Port 7860 is already set in the Dockerfile.
-Free Spaces sleep after 48 h without traffic, so keep it warm during judging (2027-02-04 to 02-16).
-Option B, paid (~a few USD/month): Fly.io or Render paid tier. Same Dockerfile; set PORT if needed.
+Free: Render web service (render.yaml in this repo, Docker runtime, PORT 7860).
+Render's free tier sleeps after 15 min idle and takes ~50 s to wake, longer than Twilio's 15 s webhook timeout,
+so .github/workflows/keepalive.yml pings /healthz every 10 minutes to keep it awake.
+Paid alternative: Cloud Run or Fly.io with the same Dockerfile.
 
-Set PUBLIC_HOST to the host name only (e.g. `user-hold-the-line.hf.space`).
+Set PUBLIC_HOST to the host name only (e.g. `hold-the-line.onrender.com`).
 
 ## 2. Twilio (after the $25 promo code is redeemed: Billing -> Add more funds -> Redeem promo code)
 1. Voice -> Settings -> accept the AI/ML features addendum (needed for ConversationRelay).
