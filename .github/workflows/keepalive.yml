@@ -12,7 +12,7 @@ jobs:
     steps:
       - name: Ping /healthz
         env:
-          URL: ${{ vars.KEEPALIVE_URL }}
+          URL: ${{ vars.KEEPALIVE_URL || 'https://hold-the-line-2v5g.onrender.com' }}
         run: |
           if [ -z "$URL" ]; then echo "KEEPALIVE_URL not set; skipping"; exit 0; fi
           curl -fsS --max-time 90 --retry 2 "$URL/healthz"

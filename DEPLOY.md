@@ -8,7 +8,7 @@ Render's free tier sleeps after 15 min idle and takes ~50 s to wake, longer than
 so .github/workflows/keepalive.yml pings /healthz every 10 minutes to keep it awake.
 Paid alternative: Cloud Run or Fly.io with the same Dockerfile.
 
-Set PUBLIC_HOST to the host name only (e.g. `hold-the-line.onrender.com`).
+Set PUBLIC_HOST to the host name only (e.g. `hold-the-line-2v5g.onrender.com`).
 
 ## 2. Twilio (after the $25 promo code is redeemed: Billing -> Add more funds -> Redeem promo code)
 1. Voice -> Settings -> accept the AI/ML features addendum (needed for ConversationRelay).
