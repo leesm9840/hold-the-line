@@ -23,13 +23,54 @@ deterministically, with the legal source attached. The model collects facts, cal
   The FCC treats AI-generated voices as "artificial" under the TCPA, so consent is required.
 - Every call opens with "this is an AI assistant".
 
+## Call flow (Track 1)
+```
+passenger ──calls──▶ /voice/advocate ──ConversationRelay──▶ advocate (engine via tool)
+                                         │ passenger says yes
+                                         ▼
+                     agent ──calls──▶ airline line (demo: /voice/gatebound)
+                                         │ phone menu → press_keys → sendDigits
+                                         │ hold music  → wait_on_hold (silent)
+                                         │ human (Margo) → states claim with citation
+                                         ▼ connect_passenger → end + handoffData
+                     /relay/done ──▶ both calls join one Conference; SMS summary to passenger
+```
+The demo airline is ours (Gatebound Airways, fictional), so judges can run the whole flow with one phone call.
+
+## Accuracy benchmark
+
+Result (2026-12-19, claude-haiku-5-5, 200 seeded cases): **model alone 43.5%, model + engine 97.0%**
+(strict single-answer scoring: 36.5% vs 83.5%). The most common error of the model alone: saying
+compensation is owed when nothing is (43 of 200). Running the benchmark also surfaced three engine
+bugs, fixed before the final run (EU Art. 8 refund missing; US refund kept after accepting a rebooking;
+amounts in different currencies compared as raw numbers).
+
+`python -m eval.benchmark --n 200` asks the same 200 seeded passenger cases two ways:
+the model alone, and the model with the engine as a tool. Ground truth is the engine.
+`--dry-run` checks the pipeline without a model.
+Answers come back through a forced `final_answer` tool, so nothing is parsed from prose.
+Limit: the grounded arm is scored against the same engine it reads, so it measures whether the model
+reports the engine faithfully; whether the engine itself is right rests on the hand-written tests in
+`tests/test_rules.py`, each tied to an article of the regulation.
+
+## Try it without a phone line
+`python -m app.simulate` (you type as the passenger) or `python -m app.simulate --auto`: the whole flow in text,
+including the airline leg (menu, hold, Margo). Needs ANTHROPIC_API_KEY.
+
+## Browser calling
+`/call` lets anyone call the agent from a browser (Twilio Voice SDK, outgoing only, rate-limited).
+The live board is at `/board`. Deployment steps: DEPLOY.md.
+
 ## Run
 ```
-pip install fastapi uvicorn anthropic pytest
+pip install -r requirements.txt
 python -m pytest -q
-ANTHROPIC_API_KEY=... PUBLIC_HOST=your.host uvicorn app.server:app
+# environment: ANTHROPIC_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_NUMBER,
+#              AIRLINE_NUMBER, OUTBOUND_ALLOWLIST, PUBLIC_HOST
+uvicorn app.server:app --port 8000
 ```
-Point the Twilio number's Voice webhook to `https://HOST/voice/advocate` or `/voice/boss`.
+Voice webhooks: Hold the Line number → `https://HOST/voice/advocate`, Gatebound number → `https://HOST/voice/gatebound`,
+Refund Boss number → `https://HOST/voice/boss`. Webhooks and the WebSocket check `X-Twilio-Signature`.
 
 ## Data
 Airport coordinates: OurAirports (public domain).

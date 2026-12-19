@@ -132,6 +132,22 @@ def _eu_band(km: float, intra: bool) -> int:
     return 3
 
 
+def _refund_right(trip: Trip) -> bool:
+    """Art. 8(1)(a) refund: cancellation (or denied boarding) the passenger did not replace with re-routing,
+    or a delay of 5 h or more (Art. 6(1)(iii))."""
+    if trip.event in ("cancellation", "denied_boarding"):
+        return not trip.rerouted
+    return trip.event == "delay" and trip.arrival_delay_min >= 300
+
+
+def _eu_refund(f: Finding, trip: Trip, cur: str) -> Finding:
+    f.kind, f.currency = "refund", trip.currency or cur
+    f.amount = trip.fare_paid
+    f.reasons.append("you can still choose a full refund of the ticket instead of travelling")
+    f.sources.append("Art. 8(1)(a)" + (" with Art. 6(1)(iii)" if trip.event == "delay" else ""))
+    return f
+
+
 def _eu_like(trip: Trip, regime: str) -> Finding:
     o, d = airport(trip.origin), airport(trip.destination)
     ro, rd = _region(o.country), _region(d.country)
@@ -159,10 +175,12 @@ def _eu_like(trip: Trip, regime: str) -> Finding:
     f.sources += [src_scope, src_amt]
     f.reasons.append(f"distance {km:.0f} km -> band {band} ({'intra-EU ' if intra else ''}{full} {cur})")
     if trip.extraordinary:
-        f.kind, f.amount, f.currency = "none", 0, cur
         f.reasons.append("airline cites extraordinary circumstances: no compensation if it can prove them")
         f.sources.append("Art. 5(3)")
         f.caveats.append("The burden of proof is on the airline; ask for the specific cause in writing.")
+        if _refund_right(trip):
+            return _eu_refund(f, trip, cur)
+        f.kind, f.amount, f.currency = "none", 0, cur
         return f
     reduce_limit = {1: 120, 2: 180, 3: 240}[band]  # Art. 7(2): 2h / 3h / 4h
     if trip.event == "delay":
@@ -184,9 +202,11 @@ def _eu_like(trip: Trip, regime: str) -> Finding:
     if trip.event == "cancellation":
         n = trip.notice_days
         if n is not None and n >= 14:
-            f.kind, f.amount, f.currency = "none", 0, cur
-            f.reasons.append(f"informed {n} days before departure (>= 14): no compensation; refund or re-routing still owed")
+            f.reasons.append(f"informed {n} days before departure (>= 14): no compensation")
             f.sources.append("Art. 5(1)(c)(i)")
+            if _refund_right(trip):
+                return _eu_refund(f, trip, cur)
+            f.kind, f.amount, f.currency = "none", 0, cur
             return f
         if n is not None and trip.rerouted:
             early, late = trip.reroute_depart_early_min, trip.arrival_delay_min
@@ -258,7 +278,7 @@ def _dot(trip: Trip) -> Finding:
         f.reasons.append(f"change below the {limit // 60} h threshold: no automatic refund")
         f.sources.append(src)
         return f
-    if trip.accepted_alternative:
+    if trip.accepted_alternative or (trip.event == "cancellation" and trip.rerouted):
         f.kind = "none"
         f.reasons.append("you accepted the alternative flight or credit, so no automatic refund")
         f.sources.append("14 CFR 260.2 'automatic refund'")
@@ -311,11 +331,21 @@ def _appr(trip: Trip) -> Finding:
     return f
 
 
+# Approximate EUR value of one unit, used ONLY to order findings in different currencies.
+# Not used for any amount the passenger is told. Rates are rough and dated (set 2026-12-19).
+APPROX_EUR = {"EUR": 1.0, "GBP": 1.17, "USD": 0.92, "CAD": 0.66}
+
+
+def _value_eur(x: Finding) -> float:
+    return (x.amount or 0) * APPROX_EUR.get(x.currency or "EUR", 1.0)
+
+
 def assess(trip: Trip) -> list[Finding]:
     """All regimes that apply, strongest first. Passengers cannot always stack them; see caveats."""
     out = [_eu_like(trip, "EU261"), _eu_like(trip, "UK261"), _dot(trip), _appr(trip)]
     out = [x for x in out if x.applies]
-    out.sort(key=lambda x: -(x.amount or 0))
+    # Rank by value; a refund always outranks "nothing owed" even when its amount is unknown.
+    out.sort(key=lambda x: (x.kind == "none", -_value_eur(x), {"compensation": 0, "refund": 1}.get(x.kind, 2)))
     return out
 
 

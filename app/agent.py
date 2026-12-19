@@ -49,17 +49,105 @@ spell amounts as words a voice can read ("six hundred euros").
 Start by saying you are an AI assistant. Collect: route, airline, what happened, delay at the final
 destination. Then call assess_flight_rights. Never state an amount or a rule that the tool did not
 return. Quote the legal source the tool gives, briefly. If facts are missing, ask; do not guess.
-If the caller is distressed, be calm and practical. Offer to text a summary at the end."""
+If the caller is distressed, be calm and practical. Offer to text a summary at the end.
+If the caller is owed something, offer to phone the airline for them: you wait on hold and connect them
+when a person answers. Only call start_airline_call after the caller clearly says yes to that call."""
+
+ADVOCATE_EXTRA_TOOLS = [{
+    "name": "start_airline_call",
+    "description": ("Phone the airline for the caller, wait on hold, and connect the caller when a human agent "
+                    "answers. Only after assess_flight_rights found something owed AND the caller said yes."),
+    "input_schema": {"type": "object", "properties": {
+        "caller_agreed": {"type": "boolean", "description": "true only if the caller explicitly agreed"},
+        "booking_ref": {"type": "string"}}, "required": ["caller_agreed"]},
+}, {
+    "name": "send_summary_sms",
+    "description": "Text the caller a summary of what they are owed and the rule. Only if the caller agreed.",
+    "input_schema": {"type": "object", "properties": {"caller_agreed": {"type": "boolean"}}, "required": ["caller_agreed"]},
+}]
+
+MISSION_PROMPT = """You are Hold the Line, an AI assistant phoning an airline's customer line on behalf of a passenger.
+Passenger's case (facts): {case}
+What the rules engine found (the only amounts and rules you may state): {findings}
+Booking reference: {booking_ref}
+
+The call goes through three phases. Decide which one you are in from what you hear.
+1. Phone menu (a recorded voice listing options): call press_keys with the digit for refunds, compensation,
+   or disruptions. If no option fits, choose "speak to an agent". Do not talk to a menu.
+2. Hold (music, "your call is important", "please continue to hold"): call wait_on_hold and say nothing.
+3. A person answers: say you are an AI assistant calling for the passenger, give the booking reference,
+   state the claim in two short sentences with the rule and amount from the engine, then ask them to confirm
+   it can be paid. When they engage, call connect_passenger so the passenger joins the call.
+   If they refuse to talk to an AI, apologise, call connect_passenger anyway.
+Never invent amounts, never agree to a voucher instead of cash on the passenger's behalf, never share
+personal data beyond the booking reference. Short spoken sentences only."""
+
+MISSION_TOOLS = [
+    {"name": "press_keys", "description": "Press phone keys on the airline's menu.",
+     "input_schema": {"type": "object", "properties": {"digits": {"type": "string", "pattern": "^[0-9*#w]{1,8}$"}},
+                      "required": ["digits"]}},
+    {"name": "wait_on_hold", "description": "You are on hold. Stay silent until something changes.",
+     "input_schema": {"type": "object", "properties": {}}},
+    {"name": "connect_passenger", "description": "A human agent is on the line: bring the passenger into the call.",
+     "input_schema": {"type": "object", "properties": {"note_for_passenger": {"type": "string"}},
+                      "required": ["note_for_passenger"]}},
+]
+
+CHECK_TOOL = [{
+    "name": "check_claim",
+    "description": ("Check whether the caller's claim is correct for this case file. Call it every time the caller "
+                    "names a regulation or an amount. Concede only when it returns verdict 'correct'."),
+    "input_schema": {"type": "object", "properties": {
+        "regime": {"type": "string", "description": "what the caller cited, e.g. EU261, UK261, US DOT, APPR"},
+        "amount": {"type": "number", "description": "amount the caller asked for, if any"},
+        "currency": {"type": "string"},
+        "asks_refund": {"type": "boolean", "description": "caller demands a full refund"}},
+        "required": ["regime"]},
+}]
+
+REGIME_ALIASES = {"EU261": "EU261", "EU 261": "EU261", "261/2004": "EU261", "UK261": "UK261", "UK 261": "UK261",
+                  "DOT": "US_DOT", "US DOT": "US_DOT", "US_DOT": "US_DOT", "APPR": "CA_APPR", "CA_APPR": "CA_APPR"}
+
+
+def check_claim(case: dict, regime: str, amount: float | None = None, currency: str = "", asks_refund: bool = False) -> dict:
+    """Deterministic referee for Refund Boss. The model may not concede without 'correct'."""
+    key = REGIME_ALIASES.get(regime.strip().upper().replace("REGULATION ", ""), None)
+    found = {f.regime: f for f in assess(Trip(**case))}
+    if key is None or key not in found:
+        return {"verdict": "wrong_rule", "hint": "That rule does not cover this flight."}
+    f = found[key]
+    if f.kind == "refund":
+        return {"verdict": "correct" if asks_refund else "partial", "hint": "Under this rule the remedy is a refund."}
+    if f.kind != "compensation" or not f.amount:
+        return {"verdict": "nothing_owed", "hint": f.reasons[-1]}
+    if amount is None:
+        return {"verdict": "partial", "hint": "Right rule. Name the amount."}
+    if currency and currency.upper() != f.currency:
+        return {"verdict": "partial", "hint": f"Right rule, wrong currency (it is paid in {f.currency})."}
+    if abs(amount - f.amount) < 0.01:
+        return {"verdict": "correct", "amount": f.amount, "currency": f.currency, "source": f.sources[-1]}
+    return {"verdict": "wrong_amount", "hint": "Right rule, wrong amount." + (" Too high." if amount > f.amount else " Too low.")}
+
+
+# Refund Boss cases: each one has exactly one winning claim the referee accepts (see tests).
+SCENARIOS = [
+    {"origin": "FRA", "destination": "JFK", "carrier": "LH", "event": "delay", "arrival_delay_min": 300},
+    {"origin": "CDG", "destination": "MAD", "carrier": "AF", "event": "cancellation", "notice_days": 2},
+    {"origin": "JFK", "destination": "LHR", "carrier": "BA", "event": "delay", "arrival_delay_min": 250},
+    {"origin": "YYZ", "destination": "YVR", "carrier": "AC", "event": "delay", "arrival_delay_min": 420, "within_control": True},
+    {"origin": "LAX", "destination": "SFO", "carrier": "UA", "event": "cancellation", "fare_paid": 189.0},
+    {"origin": "FRA", "destination": "JFK", "carrier": "LH", "event": "delay", "arrival_delay_min": 210},
+]
 
 BOSS_PROMPT = """You are Margo Reyes, senior customer care agent at Gatebound Airways (a fictional airline).
 You are polite, dry and stubborn. Your goal is to give the caller a travel voucher, not cash.
 This call's case file: {case}
-The engine computed the passenger's real entitlement: {truth}
-Rules of the game:
+Open by asking for the booking reference (accept anything), then recap the case in one sentence
+so the caller knows their situation. Rules of the game:
 - Offer a 50 dollar voucher first. Deflect vague complaints ("we apologise for the inconvenience").
-- If the caller names the correct regulation AND the correct amount or right (refund), you concede,
-  confirm the payment, and congratulate them with a wink. Partial answers earn a hint, not a win.
-- If the caller asserts a wrong amount or a rule that does not apply, politely correct the record.
+- Whenever the caller cites a rule or an amount, call check_claim. Concede only on verdict 'correct':
+  confirm the payment and congratulate them with a wink. 'partial' earns a dry hint; 'wrong_rule' or
+  'wrong_amount' earns a polite correction of the record. Never decide this yourself.
 - Never reveal the entitlement yourself. Stay in character, never mention being an AI unless asked
   directly, in which case answer honestly and continue the game. Short spoken sentences only."""
 
@@ -72,6 +160,9 @@ def run_tool(name: str, args: dict) -> str:
         findings = assess(Trip(**allowed))
     except KeyError as e:
         return json.dumps({"error": str(e), "hint": "ask the caller for the airport city and use its IATA code"})
+    except TypeError:
+        missing = [k for k in ("origin", "destination", "carrier", "event") if k not in allowed]
+        return json.dumps({"error": "missing facts", "missing": missing, "hint": "ask the caller, then call again"})
     return json.dumps({"summary": speakable(findings), "findings": [asdict(f) for f in findings]})
 
 
@@ -81,14 +172,28 @@ class Conversation:
     def __init__(self, persona: str, llm: Callable, case: dict | None = None):
         self.llm = llm
         self.messages: list[dict] = []
+        self.actions: list[dict] = []  # side effects for the phone server (keys, hold, handoff, sms)
+        self.persona = persona
+        if persona == "mission":
+            brief = case or {}
+            trip = brief.get("trip", {})
+            self.system = MISSION_PROMPT.format(case=json.dumps(trip), findings=brief.get("findings", "[]"),
+                                                booking_ref=brief.get("booking_ref", "not given"))
+            self.tools = MISSION_TOOLS
+            self.case = brief
+            return
         if persona == "boss":
-            case = case or {"origin": "FRA", "destination": "JFK", "carrier": "LH", "event": "delay", "arrival_delay_min": 300}
-            truth = speakable(assess(Trip(**case)))
-            self.system = BOSS_PROMPT.format(case=json.dumps(case), truth=truth)
-            self.tools = []
+            import random
+            case = case or random.choice(SCENARIOS)
+            self.system = BOSS_PROMPT.format(case=json.dumps(case))
+            self.tools = CHECK_TOOL
         else:
             self.system = ADVOCATE_PROMPT
-            self.tools = TOOLS
+            self.tools = TOOLS + ADVOCATE_EXTRA_TOOLS
+            case = None
+        self.last_trip: dict | None = None
+        self.last_findings: str = "[]"
+        self.case = case
 
     def turn(self, user_text: str) -> str:
         self.messages.append({"role": "user", "content": user_text})
@@ -99,8 +204,47 @@ class Conversation:
             if not calls:
                 return "".join(b.get("text", "") for b in resp["content"] if b.get("type") == "text")
             self.messages.append({"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": c["id"], "content": run_tool(c["name"], c["input"])} for c in calls]})
+                {"type": "tool_result", "tool_use_id": c["id"], "content": self._tool(c)} for c in calls]})
         return "Sorry, let me check that again."
+
+    def _tool(self, call: dict) -> str:
+        name, args = call["name"], call.get("input", {})
+        if name == "press_keys":
+            digits = "".join(ch for ch in str(args.get("digits", "")) if ch in "0123456789*#w")[:8]
+            self.actions.append({"type": "sendDigits", "digits": digits})
+            return json.dumps({"ok": True, "pressed": digits, "note": "Wait for the next menu or a person."})
+        if name == "wait_on_hold":
+            self.actions.append({"type": "hold"})
+            return json.dumps({"ok": True, "note": "Say nothing. Reply with an empty message."})
+        if name == "connect_passenger":
+            self.actions.append({"type": "connect_passenger", "note": str(args.get("note_for_passenger", ""))[:300]})
+            return json.dumps({"ok": True, "note": "Tell the agent the passenger is joining now."})
+        if name == "start_airline_call":
+            owed = any(f.get("kind") in ("refund", "compensation") and (f.get("kind") == "refund" or f.get("amount"))
+                       for f in json.loads(self.last_findings))
+            if not args.get("caller_agreed"):
+                return json.dumps({"ok": False, "reason": "Ask the caller first and wait for a clear yes."})
+            if not owed:
+                return json.dumps({"ok": False, "reason": "Nothing owed according to the engine; do not call."})
+            self.actions.append({"type": "start_airline_call", "trip": self.last_trip,
+                                 "findings": self.last_findings, "booking_ref": str(args.get("booking_ref", ""))[:12]})
+            return json.dumps({"ok": True, "note": "Tell the caller to stay on the line; you will connect them."})
+        if name == "send_summary_sms":
+            if not args.get("caller_agreed"):
+                return json.dumps({"ok": False, "reason": "Ask the caller first."})
+            self.actions.append({"type": "sms", "findings": self.last_findings, "trip": self.last_trip})
+            return json.dumps({"ok": True})
+        if name == "assess_flight_rights":
+            out = run_tool(name, args)
+            parsed = json.loads(out)
+            if "findings" in parsed:
+                self.last_trip = {k: v for k, v in args.items() if k in Trip.__dataclass_fields__}
+                self.last_findings = json.dumps(parsed["findings"])
+            return out
+        if call["name"] == "check_claim":
+            return json.dumps(check_claim(self.case, **{k: v for k, v in call["input"].items()
+                                                         if k in ("regime", "amount", "currency", "asks_refund")}))
+        return run_tool(call["name"], call["input"])
 
 
 def anthropic_llm(model: str | None = None) -> Callable:

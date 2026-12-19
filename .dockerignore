@@ -1,0 +1,8 @@
+.git
+__pycache__
+.pytest_cache
+eval/results_*
+data/airports.csv
+data/countries.csv
+*.tar.gz
+.env

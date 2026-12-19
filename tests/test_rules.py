@@ -55,12 +55,17 @@ def test_uk_inbound_on_uk_carrier():
 
 def test_extraordinary_circumstances():
     r = by(assess(Trip("CDG", "MAD", "AF", "delay", arrival_delay_min=400, extraordinary=True)))
-    assert r["EU261"].amount == 0
+    # no compensation, but a delay of 5 h+ still gives the right to a refund (Art. 6(1)(iii), Art. 8(1)(a))
+    assert r["EU261"].kind == "refund" and "Art. 8(1)(a) with Art. 6(1)(iii)" in r["EU261"].sources
+    r = by(assess(Trip("CDG", "MAD", "AF", "delay", arrival_delay_min=200, extraordinary=True)))
+    assert r["EU261"].kind == "none"
 
 
 def test_cancellation_notice_14_days():
     r = by(assess(Trip("CDG", "MAD", "AF", "cancellation", notice_days=20)))
-    assert r["EU261"].amount == 0
+    assert r["EU261"].kind == "refund" and not r["EU261"].amount  # no compensation, refund still owed (Art. 8)
+    r = by(assess(Trip("CDG", "MAD", "AF", "cancellation", notice_days=20, rerouted=True)))
+    assert r["EU261"].kind == "none"  # took the re-routing instead
 
 
 def test_cancellation_late_notice():
@@ -102,3 +107,21 @@ def test_dot_domestic_delay_3h():
 def test_dot_accepted_alternative():
     r = by(assess(Trip("LAX", "SFO", "UA", "cancellation", accepted_alternative=True)))
     assert r["US_DOT"].kind == "none"
+
+
+def test_refund_ranked_above_nothing_owed():
+    f = assess(Trip(origin="LAX", destination="FRA", carrier="UA", event="cancellation", notice_days=20, extraordinary=True))
+    assert f[0].kind == "refund" and f[-1].kind == "none" or all(x.kind == "refund" for x in f)
+
+
+def test_taking_the_rebooking_ends_dot_refund():
+    f = by(assess(Trip(origin="LAX", destination="SFO", carrier="UA", event="cancellation", notice_days=10,
+                       rerouted=True, arrival_delay_min=330)))
+    assert f["US_DOT"].kind == "none"
+
+
+def test_ranking_compares_value_across_currencies():
+    # 900 CAD (APPR) is about 594 EUR: it must not outrank 600 EUR just because 900 > 600
+    f = assess(Trip(origin="YUL", destination="CDG", carrier="AF", event="denied_boarding", arrival_delay_min=45))
+    vals = [(x.regime, x.amount, x.currency) for x in f]
+    assert vals[0] == ("EU261", 600, "EUR") and ("CA_APPR", 900, "CAD") in vals
