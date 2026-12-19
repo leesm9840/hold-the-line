@@ -38,6 +38,7 @@ TOOLS = [{
             "within_control": {"type": "boolean", "description": "Canada only: airline says the cause was within its control"},
             "fare_paid": {"type": "number"},
             "currency": {"type": "string"},
+            "flight_date": {"type": "string", "description": "scheduled departure date YYYY-MM-DD, if known"},
         },
         "required": ["origin", "destination", "carrier", "event"],
     },

@@ -125,3 +125,12 @@ def test_ranking_compares_value_across_currencies():
     f = assess(Trip(origin="YUL", destination="CDG", carrier="AF", event="denied_boarding", arrival_delay_min=45))
     vals = [(x.regime, x.amount, x.currency) for x in f]
     assert vals[0] == ("EU261", 600, "EUR") and ("CA_APPR", 900, "CAD") in vals
+
+
+def test_eu2026_2202_caveat_only_for_later_flights():
+    base = dict(origin="FRA", destination="MAD", carrier="LH", event="delay", arrival_delay_min=200)
+    before = {f.regime: f for f in assess(Trip(**base, flight_date="2027-10-21"))}["EU261"]
+    after = {f.regime: f for f in assess(Trip(**base, flight_date="2027-10-23"))}["EU261"]
+    assert before.amount == after.amount == 250  # FRA-MAD about 1,420 km
+    assert not any("2026/2202" in c for c in before.caveats)
+    assert any("2026/2202" in c for c in after.caveats)

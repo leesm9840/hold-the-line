@@ -10,8 +10,13 @@ Scope of this version (v0, 2026-12-19):
 - UK retained Regulation 261/2004 (UK261) with GBP amounts
 - Canada Air Passenger Protection Regulations SOR/2019-150 (delay/cancellation, denied boarding)
 
-Not modelled yet: EU Regulation 2026/2202 amendments (date of application still to be verified
-from the Official Journal), care/assistance (meals, hotels), baggage, codeshare edge cases.
+EU Regulation 2026/2202 (amending 261/2004): published in the Official Journal on 2 Oct 2026,
+in force 22 Oct 2026 (EUR-Lex metadata), applies 12 months after entry into force. Flights before
+EU2026_2202_APPLIES are decided under 261/2004 as it stands. For later flights the engine still uses
+the 261/2004 amounts (reported unchanged: 250/400/600 EUR, 3-hour trigger) but adds a caveat, because
+the other changes (claim time limits, procedures) are not modelled yet.
+
+Not modelled yet: care/assistance (meals, hotels), baggage, codeshare edge cases.
 """
 from __future__ import annotations
 
@@ -63,6 +68,10 @@ class Airport:
 
 _AIRPORTS: dict[str, Airport] = {}
 
+# Earliest date on which Regulation (EU) 2026/2202 may apply (entry into force 2026-10-22 + 12 months).
+# Secondary sources give 23 Oct 2027; the earlier day is used so the caveat is never missed.
+EU2026_2202_APPLIES = "2027-10-22"
+
 
 def airport(code: str) -> Airport:
     if not _AIRPORTS:
@@ -100,6 +109,7 @@ class Trip:
     voluntary: bool = False          # denied boarding: passenger volunteered
     fare_paid: Optional[float] = None
     currency: str = ""
+    flight_date: Optional[str] = None  # scheduled departure date, YYYY-MM-DD
 
 
 @dataclass
@@ -169,6 +179,10 @@ def _eu_like(trip: Trip, regime: str) -> Finding:
         f.reasons.append(f"{trip.origin}->{trip.destination} on {trip.carrier} is outside {regime} scope")
         f.sources.append(src_scope)
         return f
+    if regime == "EU261" and trip.flight_date and trip.flight_date >= EU2026_2202_APPLIES:
+        f.caveats.append("Regulation (EU) 2026/2202 may apply to this flight. Amounts and the 3-hour rule are "
+                         "reported unchanged, but claim deadlines and procedures changed and are not checked here.")
+        f.sources.append("Regulation (EU) 2026/2202 Art. 3")
     km = great_circle_km(trip.origin, trip.destination)
     band = _eu_band(km, intra)
     full = amounts[band]

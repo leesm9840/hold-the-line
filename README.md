@@ -16,7 +16,9 @@ deterministically, with the legal source attached. The model collects facts, cal
 - EU 261/2004: scope (Art. 3), notice exemptions (Art. 5), amounts and 50% reduction (Art. 7), 3-hour delay rule (CJEU Sturgeon)
 - UK retained 261/2004: GBP 220/350/520, UK scope incl. EU and UK carriers inbound
 - Canada APPR (SOR/2019-150): large/small carrier tiers, within-control requirement, denied boarding
-- Not yet: EU 2026/2202 amendments (application date to verify in the Official Journal), care/assistance, baggage
+- EU 2026/2202 (published 2 Oct 2026, in force 22 Oct 2026, applies 12 months later): flights from 22 Oct 2027
+  keep the unchanged 250/400/600 EUR amounts but carry a caveat that the new claim rules are not modelled yet
+- Not yet: care/assistance, baggage
 
 ## Responsible calling
 - Outbound AI calls go only to (a) the caller who asked for a callback and (b) demo lines we own.
