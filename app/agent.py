@@ -258,3 +258,62 @@ def anthropic_llm(model: str | None = None) -> Callable:
                                    **({"tools": tools} if tools else {}))
         return {"content": [b.model_dump() for b in r.content]}
     return call
+
+
+def openai_compat_llm(model: str | None = None) -> Callable:
+    """Any OpenAI-compatible chat API (e.g. Groq's free tier). Needs LLM_API_KEY and LLM_BASE_URL in the
+    environment, entered by the user. Translates to and from the anthropic-style dicts Conversation uses."""
+    import httpx
+    base = os.environ.get("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
+    key = os.environ["LLM_API_KEY"]
+    model = model or os.environ.get("LLM_MODEL", "llama-3.3-70b-versatile")
+
+    def to_openai(system, messages):
+        out = [{"role": "system", "content": system}]
+        for m in messages:
+            c = m["content"]
+            if isinstance(c, str):
+                out.append({"role": m["role"], "content": c})
+            elif m["role"] == "assistant":
+                text = "".join(b.get("text", "") for b in c if b.get("type") == "text")
+                calls = [{"id": b["id"], "type": "function",
+                          "function": {"name": b["name"], "arguments": json.dumps(b.get("input", {}))}}
+                         for b in c if b.get("type") == "tool_use"]
+                msg = {"role": "assistant", "content": text or None}
+                if calls:
+                    msg["tool_calls"] = calls
+                out.append(msg)
+            else:
+                for b in c:
+                    if b.get("type") == "tool_result":
+                        out.append({"role": "tool", "tool_call_id": b["tool_use_id"], "content": str(b["content"])})
+                    elif b.get("type") == "text":
+                        out.append({"role": "user", "content": b["text"]})
+        return out
+
+    def call(system, messages, tools):
+        body = {"model": model, "max_tokens": 300, "temperature": 0.2, "messages": to_openai(system, messages)}
+        if tools:
+            body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
+                                                               "parameters": t.get("input_schema", {"type": "object"})}}
+                             for t in tools]
+        r = httpx.post(base + "/chat/completions", json=body, timeout=20,
+                       headers={"Authorization": "Bearer " + key})
+        r.raise_for_status()
+        msg = r.json()["choices"][0]["message"]
+        content = []
+        if msg.get("content"):
+            content.append({"type": "text", "text": msg["content"]})
+        for tc in msg.get("tool_calls") or []:
+            try:
+                args = json.loads(tc["function"].get("arguments") or "{}")
+            except ValueError:
+                args = {}
+            content.append({"type": "tool_use", "id": tc["id"], "name": tc["function"]["name"], "input": args})
+        return {"content": content or [{"type": "text", "text": ""}]}
+    return call
+
+
+def default_llm(model: str | None = None) -> Callable:
+    """Free path first: an OpenAI-compatible key (LLM_API_KEY) if set, otherwise Anthropic."""
+    return openai_compat_llm(model) if os.environ.get("LLM_API_KEY") else anthropic_llm(model)

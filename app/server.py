@@ -11,7 +11,7 @@ WebSocket
   WS /ws/{persona}            ConversationRelay messages (setup, prompt, dtmf, interrupt, error)
 
 Environment (set by the user, never committed):
-  ANTHROPIC_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_NUMBER, AIRLINE_NUMBER,
+  LLM_API_KEY (+ LLM_BASE_URL, LLM_MODEL; free OpenAI-compatible) or ANTHROPIC_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_NUMBER, AIRLINE_NUMBER,
   OUTBOUND_ALLOWLIST (comma separated E.164), PUBLIC_HOST (e.g. abc.ngrok.app), VALIDATE_SIGNATURE=1
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ from fastapi.responses import HTMLResponse, Response, StreamingResponse
 
 from app import board
 
-from app.agent import Conversation, anthropic_llm
+from app.agent import Conversation, default_llm
 
 app = FastAPI()
 HOST = os.environ.get("PUBLIC_HOST", "localhost:8000")
@@ -46,7 +46,7 @@ HOLD_ROUNDS = int(os.environ.get("HOLD_ROUNDS", "2"))
 MISSIONS: dict[str, dict] = {}       # mission id -> brief, passenger call sid, status
 CALLS_PER_NUMBER: dict[str, list[float]] = {}
 MAX_CALLS_PER_HOUR = int(os.environ.get("MAX_CALLS_PER_HOUR", "6"))
-LLM_FACTORY = anthropic_llm          # tests replace this with a scripted model
+LLM_FACTORY = default_llm            # tests replace this with a scripted model
 
 
 # ---------- helpers ----------

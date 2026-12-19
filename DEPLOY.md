@@ -19,7 +19,9 @@ Set PUBLIC_HOST to the host name only (e.g. `hold-the-line-2v5g.onrender.com`).
 3. Browser calling: create an API key (SK...) and a TwiML App with Voice URL https://HOST/voice/client.
 4. Secrets on the host (never in the repo): TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_API_KEY,
    TWILIO_API_SECRET, TWIML_APP_SID, TWILIO_NUMBER, AIRLINE_NUMBER, OUTBOUND_ALLOWLIST (= AIRLINE_NUMBER),
-   ANTHROPIC_API_KEY, PUBLIC_HOST, BOARD_TOKEN (optional).
+   PUBLIC_HOST, BOARD_TOKEN (optional), and ONE model key:
+   - free: LLM_API_KEY from console.groq.com (OpenAI-compatible; LLM_BASE_URL and LLM_MODEL have Groq defaults), or
+   - ANTHROPIC_API_KEY (paid).
 
 ## 3. Smoke test
 - GET https://HOST/healthz -> {"ok": true}
