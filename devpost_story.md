@@ -20,7 +20,7 @@ For the demo, the airline is **Gatebound Airways**, a fictional carrier run by o
 - **Twilio ConversationRelay** for real-time speech in and out over a WebSocket, with `sendDigits` for phone menus.
 - **Python + FastAPI** server that returns TwiML and runs the WebSocket loop.
 - **Rules engine** in plain Python: great-circle distance from 4,000+ airports (OurAirports data), regime scope (departure country, carrier region), delay thresholds, the 50% reduction for re-routing, and refund deadlines.
-- **An LLM** as the conversation model (Claude Haiku in our accuracy benchmark; the live demo runs Llama 3.3 70B on Groq so it costs nothing to keep up), with the same two tools: `assess_flight_rights` (calls the engine) and `check_claim` (the referee used by Margo).
+- **An LLM** as the conversation model (Claude Haiku in our accuracy benchmark; the live demo runs gpt-oss-120b on Groq so it costs nothing to keep up), with the same two tools: `assess_flight_rights` (calls the engine) and `check_claim` (the referee used by Margo).
 - Unit tests for every regime and edge case.
 
 ## Challenges we ran into

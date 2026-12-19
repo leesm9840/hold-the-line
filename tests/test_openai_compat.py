@@ -8,6 +8,7 @@ from app.agent import Conversation, openai_compat_llm
 class _Resp:
     def __init__(self, msg):
         self._msg = msg
+        self.status_code = 200
 
     def raise_for_status(self):
         pass

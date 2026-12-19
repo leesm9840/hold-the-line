@@ -266,7 +266,7 @@ def openai_compat_llm(model: str | None = None) -> Callable:
     import httpx
     base = os.environ.get("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
     key = os.environ["LLM_API_KEY"]
-    model = model or os.environ.get("LLM_MODEL", "llama-3.3-70b-versatile")
+    model = model or os.environ.get("LLM_MODEL", "openai/gpt-oss-120b")
 
     def to_openai(system, messages):
         out = [{"role": "system", "content": system}]
@@ -292,14 +292,17 @@ def openai_compat_llm(model: str | None = None) -> Callable:
         return out
 
     def call(system, messages, tools):
-        body = {"model": model, "max_tokens": 300, "temperature": 0.2, "messages": to_openai(system, messages)}
+        body = {"model": model, "max_tokens": 1024, "temperature": 0.2, "messages": to_openai(system, messages)}
+        if "gpt-oss" in model:  # reasoning model: keep thinking short so voice replies stay fast
+            body["reasoning_effort"] = "low"
         if tools:
             body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
                                                                "parameters": t.get("input_schema", {"type": "object"})}}
                              for t in tools]
         r = httpx.post(base + "/chat/completions", json=body, timeout=20,
                        headers={"Authorization": "Bearer " + key})
-        r.raise_for_status()
+        if r.status_code >= 400:
+            raise RuntimeError(f"LLM API {r.status_code} for model {model}: {r.text[:300]}")
         msg = r.json()["choices"][0]["message"]
         content = []
         if msg.get("content"):
