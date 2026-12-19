@@ -86,7 +86,8 @@ Never invent amounts, never agree to a voucher instead of cash on the passenger'
 personal data beyond the booking reference. Short spoken sentences only."""
 
 MISSION_TOOLS = [
-    {"name": "press_keys", "description": "Press phone keys on the airline's menu.",
+    {"name": "press_keys", "description": ("Press phone keys on the airline's menu: the menu option digit only "
+                                            "(for example \"2\"). Never the booking reference; say that aloud to a person."),
      "input_schema": {"type": "object", "properties": {"digits": {"type": "string", "pattern": "^[0-9*#w]{1,8}$"}},
                       "required": ["digits"]}},
     {"name": "wait_on_hold", "description": "You are on hold. Stay silent until something changes.",
@@ -310,7 +311,8 @@ def openai_compat_llm(model: str | None = None) -> Callable:
             body["model"] = m
             r = httpx.post(base + "/chat/completions", json=body, timeout=20,
                            headers={"Authorization": "Bearer " + key})
-            if r.status_code != 429 or i == len(tries) - 1:
+            retry = r.status_code == 429 or (r.status_code == 400 and "tool_use_failed" in r.text)
+            if not retry or i == len(tries) - 1:
                 break
             if i == len(tries) - 2:
                 import re, time
