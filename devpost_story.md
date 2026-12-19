@@ -20,12 +20,12 @@ For the demo, the airline is **Gatebound Airways**, a fictional carrier run by o
 - **Twilio ConversationRelay** for real-time speech in and out over a WebSocket, with `sendDigits` for phone menus.
 - **Python + FastAPI** server that returns TwiML and runs the WebSocket loop.
 - **Rules engine** in plain Python: great-circle distance from 4,000+ airports (OurAirports data), regime scope (departure country, carrier region), delay thresholds, the 50% reduction for re-routing, and refund deadlines.
-- **Claude** as the conversation model, with two tools: `assess_flight_rights` (calls the engine) and `check_claim` (the referee used by Margo).
+- **An LLM** as the conversation model (Claude Haiku in our accuracy benchmark; the live demo runs Llama 3.3 70B on Groq so it costs nothing to keep up), with the same two tools: `assess_flight_rights` (calls the engine) and `check_claim` (the referee used by Margo).
 - Unit tests for every regime and edge case.
 
 ## Challenges we ran into
 
-- **Letting the LLM talk without letting it decide.** We measured it: on 200 seeded passenger cases, the model alone named the right remedy **43.5%** of the time; with our engine as a tool, **97.0%**. Its most common mistake alone was promising compensation when nothing is owed. So every number now comes from a tool call.
+- **Letting the LLM talk without letting it decide.** We measured it: on 200 seeded passenger cases, the model (Claude Haiku) alone named the right remedy **43.5%** of the time; with our engine as a tool, **97.0%**. Its most common mistake alone was promising compensation when nothing is owed. So every number now comes from a tool call.
 - **The benchmark caught our own bugs.** It exposed three engine mistakes (a missing EU Art. 8 refund, a US refund kept after the passenger accepted a rebooking, and comparing CAD with EUR as raw numbers). We fixed them before the final run.
 - **Regime overlap.** A flight can fall under two regimes at once (London to Toronto on a UK carrier). The engine returns all that apply, sorted by value, and the agent explains the choice.
 - **Consent.** Automated AI voice calls are regulated in the US, so the agent only calls the person who asked for help and our own demo line, and says it is an AI at the start of every call.
