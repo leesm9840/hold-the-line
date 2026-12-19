@@ -5,7 +5,7 @@ Two entries for the Twilio Voice AI Hackathon (deadline 2027-01-25 17:00 PT = 20
 | Track | Entry | One line |
 |---|---|---|
 | 1 Voice AI Agent | Hold the Line | Call it from the gate. It works out what the law says you are owed, calls the airline for you, waits on hold, makes the case with the citation, then patches you in. |
-| 2 Voice-First NPC | Refund Boss | Margo from Gatebound Airways (fictional) only pays up when you quote the right rule and the right amount. A game that teaches passenger rights. |
+| 2 Voice-First NPC | [Refund Boss](https://github.com/leesm9840/refund-boss) (separate repo and submission) | A phone game: three airline agents who only pay up when you quote the right rule and amount. |
 
 ## Design rule
 The language model never produces an amount or an eligibility decision. `engine/rules.py` does,

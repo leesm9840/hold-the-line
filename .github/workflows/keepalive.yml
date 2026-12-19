@@ -1,5 +1,8 @@
 name: keepalive
-# Render's free tier sleeps after 15 min idle; a sleeping server misses Twilio's 15 s webhook timeout.
+# Render free instances sleep after 15 idle minutes (Twilio's webhook timeout is 15 s).
+# The free plan has 750 instance hours a month for the whole workspace, shared by Hold the Line
+# and Refund Boss, so both are kept awake only during the judging window (UTC dates below).
+# For demo recordings, run this workflow by hand (Actions > keepalive > Run workflow) a minute before calling.
 on:
   schedule:
     - cron: "*/10 * * * *"
@@ -8,11 +11,15 @@ permissions: {}
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
-      - name: Ping /healthz
+      - name: Ping both services
         env:
-          URL: ${{ vars.KEEPALIVE_URL || 'https://hold-the-line-2v5g.onrender.com' }}
+          URLS: ${{ vars.KEEPALIVE_URLS || 'https://hold-the-line-2v5g.onrender.com https://refund-boss.onrender.com' }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if [ -z "$URL" ]; then echo "KEEPALIVE_URL not set; skipping"; exit 0; fi
-          curl -fsS --max-time 90 --retry 2 "$URL/healthz"
+          today=$(date -u +%Y%m%d)
+          if [ "$EVENT" = "schedule" ] && { [ "$today" -lt 20270203 ] || [ "$today" -gt 20270217 ]; }; then
+            echo "outside the judging window; services may sleep"; exit 0
+          fi
+          for u in $URLS; do curl -fsS --max-time 90 --retry 2 "$u/healthz" || echo "no answer from $u"; done
