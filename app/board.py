@@ -135,7 +135,7 @@ a{color:var(--accent)}
 <button class="ghost" onclick="dial('boss')">Play Refund Boss (Margo, Gatebound Airways)</button>
 <button class="hang" id="hang" onclick="hang()">Hang up</button>
 <div id="status"></div>
-<div class="try">Try: "My Lufthansa flight from Frankfurt to New York landed five hours late." Then say yes when it offers to call the airline.
+<div class="try">Try: "My Gatebound Airways flight from Frankfurt to New York landed five hours late." Then say yes when it offers to call the airline.
 Watch it live on the <a href="/board" target="_blank">call board</a>.</div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@twilio/voice-sdk@2/dist/twilio.min.js"></script>

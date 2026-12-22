@@ -2,3 +2,4 @@
 __pycache__/
 data/airports.csv
 eval/results_*.json
+twilio.env

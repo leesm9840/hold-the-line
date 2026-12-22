@@ -12,11 +12,14 @@ Set PUBLIC_HOST to the host name only (e.g. `hold-the-line-2v5g.onrender.com`).
 
 ## 2. Twilio (after the $25 promo code is redeemed: Billing -> Add more funds -> Redeem promo code)
 1. Voice -> Settings -> accept the AI/ML features addendum (needed for ConversationRelay).
-2. Buy one US local number (~$1.15/month). Use it for all three lines via the browser page, or buy more:
+2. Three US local numbers (about $1.15 each per month). The airline line needs its own number, because
+   Twilio refuses a call whose To and From are the same.
    - Hold the Line   -> Voice webhook POST https://HOST/voice/advocate
    - Gatebound line  -> POST https://HOST/voice/gatebound   (this number = AIRLINE_NUMBER)
-   - Refund Boss     -> POST https://HOST/voice/boss
-3. Browser calling: create an API key (SK...) and a TwiML App with Voice URL https://HOST/voice/client.
+   - Refund Boss     -> POST https://refund-boss.onrender.com/voice   (separate service)
+3. `scripts/twilio_setup.py` does the webhooks, the TwiML App (Voice URL https://HOST/voice/client) and the
+   API key: run it without flags to see the plan, then with `--apply --buy`. It writes `twilio.env` for Render.
+   Texts from an unregistered US number may be rejected; the call continues and the summary stays on the board.
 4. Secrets on the host (never in the repo): TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_API_KEY,
    TWILIO_API_SECRET, TWIML_APP_SID, TWILIO_NUMBER, AIRLINE_NUMBER, OUTBOUND_ALLOWLIST (= AIRLINE_NUMBER),
    PUBLIC_HOST, BOARD_TOKEN (optional), and ONE model key:

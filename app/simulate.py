@@ -19,7 +19,7 @@ from app.agent import Conversation, default_llm
 MENU = "Thank you for calling Gatebound Airways. For new bookings, press 1. For refunds, compensation, or a disrupted flight, press 2. For baggage, press 3."
 HOLD = ["All of our agents are busy. Your call is important to us. Please continue to hold.",
         "[hold music] Thank you for your patience. Please continue to hold."]
-AUTO = ["Hi. My Lufthansa flight from Frankfurt to New York JFK landed five hours late yesterday.",
+AUTO = ["Hi. My Gatebound Airways flight from Frankfurt to New York JFK landed five hours late yesterday.",
         "It was a delay, I arrived about three hundred minutes late. The airline gave no reason.",
         "Yes, please call them for me. My booking reference is ABC123.",
         "Thanks."]

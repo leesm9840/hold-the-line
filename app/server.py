@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import time
 import uuid
@@ -32,6 +33,7 @@ from app import board
 from app.agent import Conversation, default_llm
 
 app = FastAPI()
+log = logging.getLogger("hold-the-line")
 HOST = os.environ.get("PUBLIC_HOST", "localhost:8000")
 GREETING = {
     "advocate": "Hi, this is Hold the Line, an AI assistant for disrupted flights. What happened to your flight?",
@@ -266,8 +268,13 @@ def start_mission(action: dict, passenger_call: str | None) -> str:
     mid = uuid.uuid4().hex[:12]
     MISSIONS[mid] = {"brief": {k: action[k] for k in ("trip", "findings", "booking_ref")},
                      "passenger_call": passenger_call, "status": "dialing"}
-    _twilio().calls.create(to=airline, from_=os.environ["TWILIO_NUMBER"],
-                           url=f"https://{HOST}/voice/mission/{mid}")
+    try:
+        _twilio().calls.create(to=airline, from_=os.environ["TWILIO_NUMBER"],
+                               url=f"https://{HOST}/voice/mission/{mid}")
+    except Exception as e:  # a refused outbound call must not drop the passenger's own call
+        log.warning("outbound call failed: %s", type(e).__name__)
+        MISSIONS.pop(mid, None)
+        return "failed: the airline line could not be reached; apologise and offer the claim details instead"
     board.emit(passenger_call or mid, "mission", note="Calling the airline for you. Stay on the line.")
     return mid
 
@@ -275,8 +282,12 @@ def start_mission(action: dict, passenger_call: str | None) -> str:
 def send_sms(to: str | None, action: dict) -> str:
     if not to or not to.startswith("+"):
         return "no phone number (browser call): summary shown on the board instead"
-    msg = _twilio().messages.create(to=to, from_=os.environ["TWILIO_NUMBER"],
-                                    body=summary_text(action.get("trip"), action.get("findings", "[]")))
+    try:
+        msg = _twilio().messages.create(to=to, from_=os.environ["TWILIO_NUMBER"],
+                                        body=summary_text(action.get("trip"), action.get("findings", "[]")))
+    except Exception as e:  # unregistered US numbers and unsupported countries reject SMS; keep the call alive
+        log.warning("sms failed: %s", type(e).__name__)
+        return "text message failed: summary shown on the board instead"
     return msg.sid
 
 
@@ -338,7 +349,8 @@ async def ws(websocket: WebSocket, persona: str):
                 result = await asyncio.to_thread(start_mission, a, caller["callSid"])
                 convo.messages.append({"role": "user", "content": f"[system: airline call status: {result}]"})
             elif a["type"] == "sms":
-                await asyncio.to_thread(send_sms, caller["from"], a)
+                result = await asyncio.to_thread(send_sms, caller["from"], a)
+                convo.messages.append({"role": "user", "content": f"[system: text message status: {result}]"})
         if reply.strip() and not any(a["type"] == "hold" for a in actions):
             if persona == "mission" and state["phase"] in (None, "menu", "hold"):
                 set_phase("human", "A person answered.")
