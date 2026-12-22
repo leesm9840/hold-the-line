@@ -33,6 +33,9 @@ EU261_COUNTRIES = {
     "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV",
     "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
     "IS", "LI", "NO", "CH",
+    # Outermost regions where the Treaty applies, listed under their own ISO codes in the
+    # airport data: Reunion, Guadeloupe, Martinique, French Guiana, Mayotte, Saint-Martin; and Aland.
+    "RE", "GP", "MQ", "GF", "YT", "MF", "AX",
 }
 
 # Carrier home "region" for scope tests. Extend as needed; unknown carriers -> None.

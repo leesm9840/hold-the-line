@@ -134,3 +134,9 @@ def test_eu2026_2202_caveat_only_for_later_flights():
     assert before.amount == after.amount == 250  # FRA-MAD about 1,420 km
     assert not any("2026/2202" in c for c in before.caveats)
     assert any("2026/2202" in c for c in after.caveats)
+
+
+def test_outermost_region_is_intra_eu():
+    # Paris to Reunion: Reunion is EU territory (Art. 355 TFEU), so Art. 7(1)(b) gives 400, not 600.
+    r = by(assess(Trip("CDG", "RUN", "AF", "delay", arrival_delay_min=300)))
+    assert r["EU261"].amount == 400
